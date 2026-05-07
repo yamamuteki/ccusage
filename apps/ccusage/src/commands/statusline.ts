@@ -12,6 +12,7 @@ import pc from 'picocolors';
 import * as v from 'valibot';
 import { loadConfig, mergeConfigWithArgs } from '../_config-loader-tokens.ts';
 import { DEFAULT_CONTEXT_USAGE_THRESHOLDS, DEFAULT_REFRESH_INTERVAL_SECONDS } from '../_consts.ts';
+import { resolveConvertedCurrency } from '../_currency.ts';
 import { calculateBurnRate } from '../_session-blocks.ts';
 import { sharedArgs } from '../_shared-args.ts';
 import { statuslineHookJsonSchema } from '../_types.ts';
@@ -156,6 +157,9 @@ export const statuslineCommand = define({
 		},
 		config: sharedArgs.config,
 		debug: sharedArgs.debug,
+		locale: sharedArgs.locale,
+		currency: sharedArgs.currency,
+		exchangeRate: sharedArgs.exchangeRate,
 	},
 	async run(ctx) {
 		// Set logger to silent for statusline output
@@ -171,6 +175,16 @@ export const statuslineCommand = define({
 		// Load configuration and merge with CLI args
 		const config = loadConfig(ctx.values.config, ctx.values.debug);
 		const mergedOptions = mergeConfigWithArgs(ctx, config, ctx.values.debug);
+
+		const converted = resolveConvertedCurrency({
+			currency: mergedOptions.currency,
+			exchangeRate: mergedOptions.exchangeRate,
+			locale: mergedOptions.locale as string | undefined,
+		});
+		const formatCost = (value: number): string =>
+			converted != null
+				? `${formatCurrency(value)} (${formatCurrency(value * converted.exchangeRate, converted.currency, converted.locale)})`
+				: formatCurrency(value);
 
 		// Use refresh interval from merged options
 		const refreshInterval = mergedOptions.refreshInterval;
@@ -393,7 +407,7 @@ export const statuslineCommand = define({
 								);
 								const blockCost = activeBlock.costUSD;
 
-								const blockInfo = `${formatCurrency(blockCost)} block (${formatRemainingTime(remaining)})`;
+								const blockInfo = `${formatCost(blockCost)} block (${formatRemainingTime(remaining)})`;
 
 								// Calculate burn rate
 								const burnRate = calculateBurnRate(activeBlock);
@@ -407,7 +421,7 @@ export const statuslineCommand = define({
 													ctx.values.visualBurnRate === 'text' ||
 													ctx.values.visualBurnRate === 'emoji-text';
 												const costPerHour = burnRate.costPerHour;
-												const costPerHourStr = `${formatCurrency(costPerHour)}/hr`;
+												const costPerHourStr = `${formatCost(costPerHour)}/hr`;
 
 												type BurnStatus = 'normal' | 'moderate' | 'high';
 
@@ -513,14 +527,14 @@ export const statuslineCommand = define({
 					const sessionDisplay = (() => {
 						// If both costs are available, show them side by side
 						if (ccCost != null || ccusageCost != null) {
-							const ccDisplay = ccCost != null ? formatCurrency(ccCost) : 'N/A';
-							const ccusageDisplay = ccusageCost != null ? formatCurrency(ccusageCost) : 'N/A';
+							const ccDisplay = ccCost != null ? formatCost(ccCost) : 'N/A';
+							const ccusageDisplay = ccusageCost != null ? formatCost(ccusageCost) : 'N/A';
 							return `(${ccDisplay} cc / ${ccusageDisplay} ccusage)`;
 						}
 						// Single cost display
-						return sessionCost != null ? formatCurrency(sessionCost) : 'N/A';
+						return sessionCost != null ? formatCost(sessionCost) : 'N/A';
 					})();
-					const statusLine = `🤖 ${modelName} | 💰 ${sessionDisplay} session / ${formatCurrency(todayCost)} today / ${blockInfo}${burnRateInfo} | 🧠 ${contextInfo ?? 'N/A'}`;
+					const statusLine = `🤖 ${modelName} | 💰 ${sessionDisplay} session / ${formatCost(todayCost)} today / ${blockInfo}${burnRateInfo} | 🧠 ${contextInfo ?? 'N/A'}`;
 					return statusLine;
 				},
 				catch: (error) => error,

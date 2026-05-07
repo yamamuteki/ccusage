@@ -128,3 +128,9 @@ export const CONFIG_FILE_NAME = 'ccusage.json';
  * Used consistently across the application for date parsing and display
  */
 export const DEFAULT_LOCALE = 'en-CA';
+
+/**
+ * Base currency used for cost calculations. All converted-currency display is
+ * derived from this base via the `--exchange-rate` flag.
+ */
+export const BASE_CURRENCY = 'USD';

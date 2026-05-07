@@ -361,13 +361,43 @@ export function formatNumber(num: number): string {
 }
 
 /**
- * Formats a number as USD currency with dollar sign and 2 decimal places
+ * Formats a number as currency with 2 decimal places.
+ *
+ * For USD (default) the legacy compact form `$12.34` is preserved so existing
+ * snapshots and table widths stay stable. For other currencies, the value is
+ * formatted via `Intl.NumberFormat` so the appropriate symbol and locale-aware
+ * separators are used (e.g. `¥1,234.56` for JPY in `en-US`).
  * @param amount - The amount to format
- * @returns Formatted currency string (e.g., "$12.34")
+ * @param currency - ISO 4217 currency code (default: 'USD')
+ * @param locale - Locale for non-USD formatting (default: 'en-US')
+ * @returns Formatted currency string
  */
-export function formatCurrency(amount: number): string {
-	return `$${amount.toFixed(2)}`;
+export function formatCurrency(amount: number, currency = 'USD', locale = 'en-US'): string {
+	if (currency === 'USD') {
+		return `$${amount.toFixed(2)}`;
+	}
+	return new Intl.NumberFormat(locale, {
+		style: 'currency',
+		currency,
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2,
+	}).format(amount);
 }
+
+/**
+ * Options for displaying a converted currency column alongside the USD cost.
+ *
+ * Both `currency` and `exchangeRate` are required; passing `undefined` for the
+ * whole options object is the documented way to disable conversion.
+ */
+export type ConvertedCurrencyOptions = {
+	/** ISO 4217 code for the secondary currency (e.g. 'JPY'). */
+	currency: string;
+	/** Exchange rate expressed as 1 USD in the target currency. */
+	exchangeRate: number;
+	/** Locale used to format the converted value (default: 'en-US'). */
+	locale?: string;
+};
 
 /**
  * Formats Claude model names into a shorter, more readable format
@@ -441,6 +471,9 @@ export function formatModelsDisplayMultiline(models: string[]): string {
  * @param breakdowns - Array of model breakdowns
  * @param extraColumns - Number of extra empty columns before the data (default: 1 for models column)
  * @param trailingColumns - Number of extra empty columns after the data (default: 0)
+ * @param converted - Optional secondary-currency options. When both `currency`
+ * and `exchangeRate` are provided, an extra cost column (converted) is rendered
+ * after the USD column.
  */
 export function pushBreakdownRows(
 	table: { push: (row: (string | number)[]) => void },
@@ -454,6 +487,7 @@ export function pushBreakdownRows(
 	}>,
 	extraColumns = 1,
 	trailingColumns = 0,
+	converted?: ConvertedCurrencyOptions,
 ): void {
 	for (const breakdown of breakdowns) {
 		const row: (string | number)[] = [`  └─ ${formatModelName(breakdown.modelName)}`];
@@ -479,6 +513,18 @@ export function pushBreakdownRows(
 			pc.gray(formatCurrency(breakdown.cost)),
 		);
 
+		if (converted != null) {
+			row.push(
+				pc.gray(
+					formatCurrency(
+						breakdown.cost * converted.exchangeRate,
+						converted.currency,
+						converted.locale,
+					),
+				),
+			);
+		}
+
 		// Add trailing empty columns
 		for (let i = 0; i < trailingColumns; i++) {
 			row.push('');
@@ -500,6 +546,12 @@ export type UsageReportConfig = {
 	dateFormatter?: (dateStr: string) => string;
 	/** Force compact mode regardless of terminal width */
 	forceCompact?: boolean;
+	/**
+	 * Optional secondary-currency display. When both `currency` and
+	 * `exchangeRate` are provided, an additional `Cost (XYZ)` column is added
+	 * next to the `Cost (USD)` column in the full (non-compact) layout.
+	 */
+	converted?: ConvertedCurrencyOptions;
 };
 
 /**
@@ -546,6 +598,13 @@ export function createUsageReportTable(config: UsageReportConfig): ResponsiveTab
 
 	const compactAligns: TableCellAlign[] = ['left', 'left', 'right', 'right', 'right'];
 
+	// Add converted-currency column to the full layout. The compact layout is
+	// intentionally unchanged so narrow terminals stay readable.
+	if (config.converted != null) {
+		baseHeaders.push(`Cost (${config.converted.currency})`);
+		baseAligns.push('right');
+	}
+
 	// Add Last Activity column for session reports
 	if (config.includeLastActivity ?? false) {
 		baseHeaders.push('Last Activity');
@@ -567,16 +626,38 @@ export function createUsageReportTable(config: UsageReportConfig): ResponsiveTab
 }
 
 /**
+ * Returns the number of columns produced by {@link createUsageReportTable} for
+ * the given configuration in its full (non-compact) layout. Useful for callers
+ * that need to push padding rows of the right width (e.g. project headers,
+ * separator rows) when the converted-currency or last-activity columns are
+ * present.
+ */
+export function getUsageReportColumnCount(config: UsageReportConfig): number {
+	let count = 8; // first column + Models + 4 token cols + Total Tokens + Cost (USD)
+	if (config.converted != null) {
+		count += 1;
+	}
+	if (config.includeLastActivity ?? false) {
+		count += 1;
+	}
+	return count;
+}
+
+/**
  * Formats a usage data row for display in the table
  * @param firstColumnValue - Value for the first column (date, month, etc.)
  * @param data - Usage data containing tokens and cost information
  * @param lastActivity - Optional last activity value (for session reports)
+ * @param converted - Optional secondary-currency options. When both `currency`
+ * and `exchangeRate` are provided, an extra column with the converted cost is
+ * inserted between `Cost (USD)` and `Last Activity`.
  * @returns Formatted table row
  */
 export function formatUsageDataRow(
 	firstColumnValue: string,
 	data: UsageData,
 	lastActivity?: string,
+	converted?: ConvertedCurrencyOptions,
 ): (string | number)[] {
 	const totalTokens =
 		data.inputTokens + data.outputTokens + data.cacheCreationTokens + data.cacheReadTokens;
@@ -592,6 +673,12 @@ export function formatUsageDataRow(
 		formatCurrency(data.totalCost),
 	];
 
+	if (converted != null) {
+		row.push(
+			formatCurrency(data.totalCost * converted.exchangeRate, converted.currency, converted.locale),
+		);
+	}
+
 	if (lastActivity !== undefined) {
 		row.push(lastActivity);
 	}
@@ -603,11 +690,14 @@ export function formatUsageDataRow(
  * Creates a totals row with yellow highlighting
  * @param totals - Totals data to display
  * @param includeLastActivity - Whether to include an empty last activity column
+ * @param converted - Optional secondary-currency options matching the column
+ * structure produced by {@link formatUsageDataRow}.
  * @returns Formatted totals row
  */
 export function formatTotalsRow(
 	totals: UsageData,
 	includeLastActivity = false,
+	converted?: ConvertedCurrencyOptions,
 ): (string | number)[] {
 	const totalTokens =
 		totals.inputTokens + totals.outputTokens + totals.cacheCreationTokens + totals.cacheReadTokens;
@@ -622,6 +712,18 @@ export function formatTotalsRow(
 		pc.yellow(formatNumber(totalTokens)),
 		pc.yellow(formatCurrency(totals.totalCost)),
 	];
+
+	if (converted != null) {
+		row.push(
+			pc.yellow(
+				formatCurrency(
+					totals.totalCost * converted.exchangeRate,
+					converted.currency,
+					converted.locale,
+				),
+			),
+		);
+	}
 
 	if (includeLastActivity) {
 		row.push(''); // Empty for Last Activity column in totals
@@ -1015,6 +1117,78 @@ if (import.meta.vitest != null) {
 		it('handles large numbers', () => {
 			expect(formatCurrency(1000000)).toBe('$1000000.00');
 			expect(formatCurrency(9999999.99)).toBe('$9999999.99');
+		});
+
+		it('keeps the legacy USD form when currency is omitted', () => {
+			expect(formatCurrency(12.34)).toBe('$12.34');
+		});
+
+		it('formats JPY with the proper symbol via Intl', () => {
+			const formatted = formatCurrency(1000, 'JPY');
+			expect(formatted).toContain('¥');
+			expect(formatted).toContain('1,000');
+		});
+
+		it('formats EUR with the proper symbol via Intl', () => {
+			const formatted = formatCurrency(12.34, 'EUR');
+			expect(formatted).toContain('€');
+			expect(formatted).toContain('12.34');
+		});
+	});
+
+	describe('createUsageReportTable with converted currency', () => {
+		it('appends a converted-currency header in the full layout', () => {
+			const table = createUsageReportTable({
+				firstColumnName: 'Date',
+				converted: { currency: 'JPY', exchangeRate: 155.5 },
+			});
+			// eslint-disable-next-line ts/no-unsafe-assignment, ts/no-unsafe-call, ts/no-unsafe-member-access
+			const config = (table as any).getCurrentTableConfig();
+			// eslint-disable-next-line ts/no-unsafe-member-access
+			expect(config.head).toContain('Cost (JPY)');
+		});
+
+		it('omits the converted column when no conversion options are provided', () => {
+			const table = createUsageReportTable({ firstColumnName: 'Date' });
+			// eslint-disable-next-line ts/no-unsafe-assignment, ts/no-unsafe-call, ts/no-unsafe-member-access
+			const config = (table as any).getCurrentTableConfig();
+			// eslint-disable-next-line ts/no-unsafe-member-access
+			expect(config.head).not.toContain('Cost (JPY)');
+		});
+	});
+
+	describe('formatUsageDataRow with converted currency', () => {
+		const baseData: UsageData = {
+			inputTokens: 100,
+			outputTokens: 200,
+			cacheCreationTokens: 0,
+			cacheReadTokens: 0,
+			totalCost: 1.5,
+		};
+
+		it('appends the converted cost cell when both currency and rate are set', () => {
+			const row = formatUsageDataRow('2024-01-01', baseData, undefined, {
+				currency: 'JPY',
+				exchangeRate: 100,
+			});
+			expect(row).toHaveLength(9);
+			expect(String(row[8])).toContain('¥');
+			expect(String(row[8])).toContain('150');
+		});
+
+		it('does not append a cell when no conversion options are provided', () => {
+			const row = formatUsageDataRow('2024-01-01', baseData);
+			expect(row).toHaveLength(8);
+		});
+
+		it('inserts the converted cell before lastActivity for session reports', () => {
+			const row = formatUsageDataRow('session-1', baseData, '2024-01-02', {
+				currency: 'JPY',
+				exchangeRate: 100,
+			});
+			expect(row).toHaveLength(10);
+			expect(String(row[8])).toContain('¥');
+			expect(row[9]).toBe('2024-01-02');
 		});
 	});
 

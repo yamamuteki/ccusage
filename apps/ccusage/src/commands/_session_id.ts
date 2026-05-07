@@ -1,8 +1,10 @@
+import type { ConvertedCurrencyOptions } from '@ccusage/terminal/table';
 import type { CostMode } from '../_types.ts';
 import type { UsageData } from '../data-loader.ts';
 import process from 'node:process';
 import { formatCurrency, formatNumber, ResponsiveTable } from '@ccusage/terminal/table';
 import { Result } from '@praha/byethrow';
+import { convertedCostField, convertedJsonMeta } from '../_currency.ts';
 import { formatDateCompact } from '../_date-utils.ts';
 import { processWithJq } from '../_jq-processor.ts';
 import { loadSessionUsageById } from '../data-loader.ts';
@@ -16,6 +18,7 @@ export type SessionIdContext = {
 		jq?: string;
 		timezone?: string;
 		locale: string; // normalized to non-optional to avoid touching data-loader
+		converted?: ConvertedCurrencyOptions;
 	};
 };
 
@@ -40,20 +43,28 @@ export async function handleSessionIdLookup(
 		process.exit(0);
 	}
 
+	const converted = ctx.values.converted;
+
 	if (useJson) {
 		const jsonOutput = {
 			sessionId: ctx.values.id,
 			totalCost: sessionUsage.totalCost,
+			...convertedCostField(sessionUsage.totalCost, converted),
 			totalTokens: calculateSessionTotalTokens(sessionUsage.entries),
-			entries: sessionUsage.entries.map((entry) => ({
-				timestamp: entry.timestamp,
-				inputTokens: entry.message.usage.input_tokens,
-				outputTokens: entry.message.usage.output_tokens,
-				cacheCreationTokens: entry.message.usage.cache_creation_input_tokens ?? 0,
-				cacheReadTokens: entry.message.usage.cache_read_input_tokens ?? 0,
-				model: entry.message.model ?? 'unknown',
-				costUSD: entry.costUSD ?? 0,
-			})),
+			entries: sessionUsage.entries.map((entry) => {
+				const costUSD = entry.costUSD ?? 0;
+				return {
+					timestamp: entry.timestamp,
+					inputTokens: entry.message.usage.input_tokens,
+					outputTokens: entry.message.usage.output_tokens,
+					cacheCreationTokens: entry.message.usage.cache_creation_input_tokens ?? 0,
+					cacheReadTokens: entry.message.usage.cache_read_input_tokens ?? 0,
+					model: entry.message.model ?? 'unknown',
+					costUSD,
+					...convertedCostField(costUSD, converted),
+				};
+			}),
+			...convertedJsonMeta(converted),
 		};
 
 		if (ctx.values.jq != null) {
@@ -71,28 +82,65 @@ export async function handleSessionIdLookup(
 
 		const totalTokens = calculateSessionTotalTokens(sessionUsage.entries);
 
-		log(`Total Cost: ${formatCurrency(sessionUsage.totalCost)}`);
+		const totalLine =
+			converted != null
+				? `Total Cost: ${formatCurrency(sessionUsage.totalCost)} / ${formatCurrency(
+						sessionUsage.totalCost * converted.exchangeRate,
+						converted.currency,
+						converted.locale,
+					)}`
+				: `Total Cost: ${formatCurrency(sessionUsage.totalCost)}`;
+		log(totalLine);
 		log(`Total Tokens: ${formatNumber(totalTokens)}`);
 		log(`Total Entries: ${sessionUsage.entries.length}`);
 		log('');
 
 		if (sessionUsage.entries.length > 0) {
+			const head = [
+				'Timestamp',
+				'Model',
+				'Input',
+				'Output',
+				'Cache Create',
+				'Cache Read',
+				'Cost (USD)',
+			];
+			const colAligns: ('left' | 'right')[] = [
+				'left',
+				'left',
+				'right',
+				'right',
+				'right',
+				'right',
+				'right',
+			];
+			if (converted != null) {
+				head.push(`Cost (${converted.currency})`);
+				colAligns.push('right');
+			}
 			const table = new ResponsiveTable({
-				head: ['Timestamp', 'Model', 'Input', 'Output', 'Cache Create', 'Cache Read', 'Cost (USD)'],
+				head,
 				style: { head: ['cyan'] },
-				colAligns: ['left', 'left', 'right', 'right', 'right', 'right', 'right'],
+				colAligns,
 			});
 
 			for (const entry of sessionUsage.entries) {
-				table.push([
+				const costUSD = entry.costUSD ?? 0;
+				const row: (string | number)[] = [
 					formatDateCompact(entry.timestamp, ctx.values.timezone, ctx.values.locale),
 					entry.message.model ?? 'unknown',
 					formatNumber(entry.message.usage.input_tokens),
 					formatNumber(entry.message.usage.output_tokens),
 					formatNumber(entry.message.usage.cache_creation_input_tokens ?? 0),
 					formatNumber(entry.message.usage.cache_read_input_tokens ?? 0),
-					formatCurrency(entry.costUSD ?? 0),
-				]);
+					formatCurrency(costUSD),
+				];
+				if (converted != null) {
+					row.push(
+						formatCurrency(costUSD * converted.exchangeRate, converted.currency, converted.locale),
+					);
+				}
+				table.push(row);
 			}
 
 			log(table.toString());

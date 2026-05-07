@@ -1,5 +1,7 @@
+import type { ConvertedCurrencyOptions } from '@ccusage/terminal/table';
 import type { DailyProjectOutput } from './_json-output-types.ts';
 import type { loadDailyUsageData } from './data-loader.ts';
+import { convertedCostField } from './_currency.ts';
 import { createDailyDate, createModelName } from './_types.ts';
 import { getTotalTokens } from './calculate-cost.ts';
 
@@ -9,9 +11,14 @@ import { getTotalTokens } from './calculate-cost.ts';
 type DailyData = Awaited<ReturnType<typeof loadDailyUsageData>>;
 
 /**
- * Group daily usage data by project for JSON output
+ * Group daily usage data by project for JSON output. When `converted` is
+ * provided, each entry includes an extra `convertedCost` field so JSON
+ * consumers can render both currencies without recomputing the rate.
  */
-export function groupByProject(dailyData: DailyData): Record<string, DailyProjectOutput[]> {
+export function groupByProject(
+	dailyData: DailyData,
+	converted?: ConvertedCurrencyOptions,
+): Record<string, DailyProjectOutput[]> {
 	const projects: Record<string, DailyProjectOutput[]> = {};
 
 	for (const data of dailyData) {
@@ -29,6 +36,7 @@ export function groupByProject(dailyData: DailyData): Record<string, DailyProjec
 			cacheReadTokens: data.cacheReadTokens,
 			totalTokens: getTotalTokens(data),
 			totalCost: data.totalCost,
+			...convertedCostField(data.totalCost, converted),
 			modelsUsed: data.modelsUsed,
 			modelBreakdowns: data.modelBreakdowns,
 		});
@@ -91,6 +99,59 @@ if (import.meta.vitest != null) {
 			expect(result['project-b']).toHaveLength(1);
 			expect(result['project-a']![0]!.totalTokens).toBe(1800);
 			expect(result['project-b']![0]!.totalTokens).toBe(3500);
+		});
+
+		it('adds convertedCost to each entry when converted options are provided', () => {
+			const mockData = [
+				{
+					date: createDailyDate('2024-01-01'),
+					project: 'project-a',
+					inputTokens: 1000,
+					outputTokens: 500,
+					cacheCreationTokens: 100,
+					cacheReadTokens: 200,
+					totalCost: 1,
+					modelsUsed: [createModelName('claude-sonnet-4-20250514')],
+					modelBreakdowns: [],
+				},
+				{
+					date: createDailyDate('2024-01-02'),
+					project: 'project-a',
+					inputTokens: 0,
+					outputTokens: 0,
+					cacheCreationTokens: 0,
+					cacheReadTokens: 0,
+					totalCost: 2,
+					modelsUsed: [createModelName('claude-sonnet-4-20250514')],
+					modelBreakdowns: [],
+				},
+			];
+
+			const result = groupByProject(mockData, { currency: 'JPY', exchangeRate: 150 });
+
+			expect(result['project-a']).toHaveLength(2);
+			expect(result['project-a']![0]!.convertedCost).toBe(150);
+			expect(result['project-a']![1]!.convertedCost).toBe(300);
+		});
+
+		it('omits convertedCost when no converted options are provided', () => {
+			const mockData = [
+				{
+					date: createDailyDate('2024-01-01'),
+					project: 'project-a',
+					inputTokens: 1000,
+					outputTokens: 500,
+					cacheCreationTokens: 100,
+					cacheReadTokens: 200,
+					totalCost: 1,
+					modelsUsed: [createModelName('claude-sonnet-4-20250514')],
+					modelBreakdowns: [],
+				},
+			];
+
+			const result = groupByProject(mockData);
+
+			expect(result['project-a']![0]!.convertedCost).toBeUndefined();
 		});
 
 		it('handles unknown project names', () => {

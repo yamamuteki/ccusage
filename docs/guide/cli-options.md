@@ -133,6 +133,47 @@ The locale affects display formatting:
 - `en-US`: 3:30:00 PM (12-hour)
 - Others: 15:30:00 (24-hour)
 
+### Converted Currency
+
+Display an additional cost column in a secondary currency next to `Cost (USD)`.
+Both flags must be supplied together; either alone causes an error.
+
+```bash
+# Show JPY alongside USD using a fixed exchange rate
+ccusage daily --currency JPY --exchange-rate 155.5
+
+# Combine with --locale to control number formatting (e.g. "¥" vs "JP¥")
+ccusage monthly --currency JPY --exchange-rate 155.5 --locale ja-JP
+
+# Works for any ISO 4217 currency
+ccusage session --currency EUR --exchange-rate 0.92
+```
+
+The same fields appear in `--json` output:
+
+```json
+{
+	"daily": [
+		{
+			"date": "2024-01-01",
+			"totalCost": 1.5,
+			"convertedCost": 233.25,
+			"...": "..."
+		}
+	],
+	"currency": "JPY",
+	"exchangeRate": 155.5
+}
+```
+
+Notes:
+
+- `--currency` accepts a 3-letter ISO 4217 code (case-insensitive).
+- `--exchange-rate` is the value of 1 USD in the chosen currency. ccusage does
+  not fetch rates from any service — pass the rate you want to apply.
+- Compact mode (narrow terminals) keeps showing only `Cost (USD)` for
+  readability; the full layout shows both columns.
+
 ### Debug Options
 
 Get detailed debugging information:

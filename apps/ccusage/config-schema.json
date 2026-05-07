@@ -87,6 +87,16 @@
 							"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 							"default": "en-CA"
 						},
+						"currency": {
+							"type": "string",
+							"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+							"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+						},
+						"exchangeRate": {
+							"type": "string",
+							"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+							"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
+						},
 						"jq": {
 							"type": "string",
 							"description": "Process JSON output with jq command (requires jq binary, implies --json)",
@@ -183,6 +193,16 @@
 									"description": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"default": "en-CA"
+								},
+								"currency": {
+									"type": "string",
+									"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+									"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+								},
+								"exchangeRate": {
+									"type": "string",
+									"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+									"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
 								},
 								"jq": {
 									"type": "string",
@@ -292,6 +312,16 @@
 									"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"default": "en-CA"
 								},
+								"currency": {
+									"type": "string",
+									"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+									"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+								},
+								"exchangeRate": {
+									"type": "string",
+									"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+									"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
+								},
 								"jq": {
 									"type": "string",
 									"description": "Process JSON output with jq command (requires jq binary, implies --json)",
@@ -383,6 +413,16 @@
 									"description": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"default": "en-CA"
+								},
+								"currency": {
+									"type": "string",
+									"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+									"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+								},
+								"exchangeRate": {
+									"type": "string",
+									"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+									"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
 								},
 								"jq": {
 									"type": "string",
@@ -484,6 +524,16 @@
 									"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"default": "en-CA"
 								},
+								"currency": {
+									"type": "string",
+									"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+									"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+								},
+								"exchangeRate": {
+									"type": "string",
+									"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+									"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
+								},
 								"jq": {
 									"type": "string",
 									"description": "Process JSON output with jq command (requires jq binary, implies --json)",
@@ -581,6 +631,16 @@
 									"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
 									"default": "en-CA"
 								},
+								"currency": {
+									"type": "string",
+									"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+									"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+								},
+								"exchangeRate": {
+									"type": "string",
+									"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+									"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
+								},
 								"jq": {
 									"type": "string",
 									"description": "Process JSON output with jq command (requires jq binary, implies --json)",
@@ -670,6 +730,22 @@
 									"description": "Show pricing mismatch information for debugging",
 									"markdownDescription": "Show pricing mismatch information for debugging",
 									"default": false
+								},
+								"locale": {
+									"type": "string",
+									"description": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
+									"markdownDescription": "Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)",
+									"default": "en-CA"
+								},
+								"currency": {
+									"type": "string",
+									"description": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.",
+									"markdownDescription": "ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate."
+								},
+								"exchangeRate": {
+									"type": "string",
+									"description": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.",
+									"markdownDescription": "Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency."
 								}
 							},
 							"additionalProperties": false

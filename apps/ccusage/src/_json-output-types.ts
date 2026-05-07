@@ -23,6 +23,8 @@ export type DailyProjectOutput = {
 	cacheReadTokens: number;
 	totalTokens: number;
 	totalCost: number;
+	/** Cost expressed in the converted currency. Present only when `--currency`/`--exchange-rate` are set. */
+	convertedCost?: number;
 	modelsUsed: ModelName[];
 	modelBreakdowns: ModelBreakdown[];
 };

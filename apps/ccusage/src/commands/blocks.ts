@@ -16,6 +16,7 @@ import {
 	BLOCKS_WARNING_THRESHOLD,
 	DEFAULT_RECENT_DAYS,
 } from '../_consts.ts';
+import { convertedCostField, convertedJsonMeta, resolveConvertedCurrency } from '../_currency.ts';
 import { processWithJq } from '../_jq-processor.ts';
 import {
 	calculateBurnRate,
@@ -152,6 +153,12 @@ export const blocksCommand = define({
 		const config = loadConfig(ctx.values.config, ctx.values.debug);
 		const mergedOptions = mergeConfigWithArgs(ctx, config, ctx.values.debug);
 
+		const converted = resolveConvertedCurrency({
+			currency: mergedOptions.currency,
+			exchangeRate: mergedOptions.exchangeRate,
+			locale: mergedOptions.locale as string | undefined,
+		});
+
 		// --jq implies --json
 		const useJson = mergedOptions.json || mergedOptions.jq != null;
 		if (useJson) {
@@ -239,9 +246,26 @@ export const blocksCommand = define({
 						tokenCounts: block.tokenCounts,
 						totalTokens: getTotalTokens(block.tokenCounts),
 						costUSD: block.costUSD,
+						...convertedCostField(block.costUSD, converted),
 						models: block.models,
-						burnRate,
-						projection,
+						burnRate:
+							burnRate != null
+								? {
+										...burnRate,
+										...(converted != null && {
+											convertedCostPerHour: burnRate.costPerHour * converted.exchangeRate,
+										}),
+									}
+								: null,
+						projection:
+							projection != null
+								? {
+										...projection,
+										...(converted != null && {
+											convertedTotalCost: projection.totalCost * converted.exchangeRate,
+										}),
+									}
+								: null,
 						tokenLimitStatus:
 							projection != null && ctx.values.tokenLimit != null
 								? (() => {
@@ -264,6 +288,7 @@ export const blocksCommand = define({
 						usageLimitResetTime: block.usageLimitResetTime,
 					};
 				}),
+				...convertedJsonMeta(converted),
 			};
 
 			// Process with jq if specified
@@ -300,21 +325,30 @@ export const blocksCommand = define({
 				);
 				log(`Time Remaining: ${pc.green(`${Math.floor(remaining / 60)}h ${remaining % 60}m`)}\n`);
 
+				const formatCostPair = (usd: number): string =>
+					converted != null
+						? `${formatCurrency(usd)} / ${formatCurrency(
+								usd * converted.exchangeRate,
+								converted.currency,
+								converted.locale,
+							)}`
+						: formatCurrency(usd);
+
 				log(pc.bold('Current Usage:'));
 				log(`  Input Tokens:     ${formatNumber(block.tokenCounts.inputTokens)}`);
 				log(`  Output Tokens:    ${formatNumber(block.tokenCounts.outputTokens)}`);
-				log(`  Total Cost:       ${formatCurrency(block.costUSD)}\n`);
+				log(`  Total Cost:       ${formatCostPair(block.costUSD)}\n`);
 
 				if (burnRate != null) {
 					log(pc.bold('Burn Rate:'));
 					log(`  Tokens/minute:    ${formatNumber(burnRate.tokensPerMinute)}`);
-					log(`  Cost/hour:        ${formatCurrency(burnRate.costPerHour)}\n`);
+					log(`  Cost/hour:        ${formatCostPair(burnRate.costPerHour)}\n`);
 				}
 
 				if (projection != null) {
 					log(pc.bold('Projected Usage (if current rate continues):'));
 					log(`  Total Tokens:     ${formatNumber(projection.totalTokens)}`);
-					log(`  Total Cost:       ${formatCurrency(projection.totalCost)}\n`);
+					log(`  Total Cost:       ${formatCostPair(projection.totalCost)}\n`);
 
 					if (ctx.values.tokenLimit != null) {
 						// Parse token limit
@@ -356,8 +390,13 @@ export const blocksCommand = define({
 					tableAligns.push('right');
 				}
 
-				tableHeaders.push('Cost');
+				tableHeaders.push('Cost (USD)');
 				tableAligns.push('right');
+
+				if (converted != null) {
+					tableHeaders.push(`Cost (${converted.currency})`);
+					tableAligns.push('right');
+				}
 
 				const table = new ResponsiveTable({
 					head: tableHeaders,
@@ -386,6 +425,9 @@ export const blocksCommand = define({
 							gapRow.push(pc.gray('-'));
 						}
 						gapRow.push(pc.gray('-'));
+						if (converted != null) {
+							gapRow.push(pc.gray('-'));
+						}
 						table.push(gapRow);
 					} else {
 						const totalTokens = getTotalTokens(block.tokenCounts);
@@ -406,6 +448,15 @@ export const blocksCommand = define({
 						}
 
 						row.push(formatCurrency(block.costUSD));
+						if (converted != null) {
+							row.push(
+								formatCurrency(
+									block.costUSD * converted.exchangeRate,
+									converted.currency,
+									converted.locale,
+								),
+							);
+						}
 						table.push(row);
 
 						// Add REMAINING and PROJECTED rows for active blocks
@@ -423,7 +474,7 @@ export const blocksCommand = define({
 								const remainingPercentText =
 									remainingPercent > 0 ? `${remainingPercent.toFixed(1)}%` : pc.red('0.0%');
 
-								const remainingRow = [
+								const remainingRow: (string | { content: string; hAlign: 'right' | 'left' })[] = [
 									{
 										content: pc.gray(`(assuming ${formatNumber(actualTokenLimit)} token limit)`),
 										hAlign: 'right' as const,
@@ -434,6 +485,9 @@ export const blocksCommand = define({
 									remainingPercentText,
 									'', // No cost for remaining - it's about token limit, not cost
 								];
+								if (converted != null) {
+									remainingRow.push('');
+								}
 								table.push(remainingRow);
 							}
 
@@ -448,7 +502,7 @@ export const blocksCommand = define({
 										? pc.red(projectedTokens)
 										: projectedTokens;
 
-								const projectedRow = [
+								const projectedRow: (string | { content: string; hAlign: 'right' | 'left' })[] = [
 									{ content: pc.gray('(assuming current burn rate)'), hAlign: 'right' as const },
 									pc.yellow('PROJECTED'),
 									'',
@@ -463,6 +517,15 @@ export const blocksCommand = define({
 								}
 
 								projectedRow.push(formatCurrency(projection.totalCost));
+								if (converted != null) {
+									projectedRow.push(
+										formatCurrency(
+											projection.totalCost * converted.exchangeRate,
+											converted.currency,
+											converted.locale,
+										),
+									);
+								}
 								table.push(projectedRow);
 							}
 						}
