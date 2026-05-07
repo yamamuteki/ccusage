@@ -2,6 +2,7 @@ import type { Args } from 'gunshi';
 import type { CostMode, SortOrder } from './_types.ts';
 import * as v from 'valibot';
 import { DEFAULT_LOCALE } from './_consts.ts';
+import { parseCurrencyArg, parseExchangeRateArg } from './_currency.ts';
 import { CostModes, filterDateSchema, SortOrders } from './_types.ts';
 
 /**
@@ -95,6 +96,18 @@ export const sharedArgs = {
 		short: 'l',
 		description: 'Locale for date/time formatting (e.g., en-US, ja-JP, de-DE)',
 		default: DEFAULT_LOCALE,
+	},
+	currency: {
+		type: 'custom',
+		description:
+			'ISO 4217 currency code to display alongside USD (e.g., JPY, EUR). Requires --exchange-rate.',
+		parse: parseCurrencyArg,
+	},
+	exchangeRate: {
+		type: 'custom',
+		description:
+			'Exchange rate expressed as 1 USD in the target currency (e.g., 155.5). Requires --currency.',
+		parse: parseExchangeRateArg,
 	},
 	jq: {
 		type: 'string',

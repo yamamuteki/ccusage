@@ -5,12 +5,14 @@ import {
 	createUsageReportTable,
 	formatTotalsRow,
 	formatUsageDataRow,
+	getUsageReportColumnCount,
 	pushBreakdownRows,
 } from '@ccusage/terminal/table';
 import { Result } from '@praha/byethrow';
 import { define } from 'gunshi';
 import { loadConfig, mergeConfigWithArgs } from '../_config-loader-tokens.ts';
 import { DEFAULT_LOCALE } from '../_consts.ts';
+import { convertedCostField, convertedJsonMeta, resolveConvertedCurrency } from '../_currency.ts';
 import { formatDateCompact } from '../_date-utils.ts';
 import { processWithJq } from '../_jq-processor.ts';
 import { sharedCommandConfig } from '../_shared-args.ts';
@@ -41,6 +43,12 @@ export const sessionCommand = define({
 		const config = loadConfig(ctx.values.config, ctx.values.debug);
 		const mergedOptions: typeof ctx.values = mergeConfigWithArgs(ctx, config, ctx.values.debug);
 
+		const converted = resolveConvertedCurrency({
+			currency: mergedOptions.currency,
+			exchangeRate: mergedOptions.exchangeRate,
+			locale: mergedOptions.locale as string | undefined,
+		});
+
 		// --jq implies --json
 		const useJson = mergedOptions.json || mergedOptions.jq != null;
 		if (useJson) {
@@ -58,6 +66,7 @@ export const sessionCommand = define({
 						jq: mergedOptions.jq,
 						timezone: mergedOptions.timezone,
 						locale: mergedOptions.locale ?? DEFAULT_LOCALE,
+						converted,
 					},
 				},
 				useJson,
@@ -103,12 +112,17 @@ export const sessionCommand = define({
 					cacheReadTokens: data.cacheReadTokens,
 					totalTokens: getTotalTokens(data),
 					totalCost: data.totalCost,
+					...convertedCostField(data.totalCost, converted),
 					lastActivity: data.lastActivity,
 					modelsUsed: data.modelsUsed,
 					modelBreakdowns: data.modelBreakdowns,
 					projectPath: data.projectPath,
 				})),
-				totals: createTotalsObject(totals),
+				totals: {
+					...createTotalsObject(totals),
+					...convertedCostField(totals.totalCost, converted),
+				},
+				...convertedJsonMeta(converted),
 			};
 
 			// Process with jq if specified
@@ -133,8 +147,10 @@ export const sessionCommand = define({
 				dateFormatter: (dateStr: string) =>
 					formatDateCompact(dateStr, ctx.values.timezone, ctx.values.locale),
 				forceCompact: ctx.values.compact,
+				converted,
 			};
 			const table = createUsageReportTable(tableConfig);
+			const columnCount = getUsageReportColumnCount(tableConfig);
 
 			// Add session data
 			let maxSessionLength = 0;
@@ -155,18 +171,19 @@ export const sessionCommand = define({
 						modelsUsed: data.modelsUsed,
 					},
 					data.lastActivity,
+					converted,
 				);
 				table.push(row);
 
 				// Add model breakdown rows if flag is set
 				if (ctx.values.breakdown) {
 					// Session has 1 extra column before data and 1 trailing column
-					pushBreakdownRows(table, data.modelBreakdowns, 1, 1);
+					pushBreakdownRows(table, data.modelBreakdowns, 1, 1, converted);
 				}
 			}
 
 			// Add empty row for visual separation before totals
-			addEmptySeparatorRow(table, 9);
+			addEmptySeparatorRow(table, columnCount);
 
 			// Add totals
 			const totalsRow = formatTotalsRow(
@@ -178,6 +195,7 @@ export const sessionCommand = define({
 					totalCost: totals.totalCost,
 				},
 				true,
+				converted,
 			); // Include Last Activity column
 			table.push(totalsRow);
 

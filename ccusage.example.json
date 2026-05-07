@@ -6,7 +6,9 @@
 		"timezone": "Asia/Tokyo",
 		"locale": "ja-JP",
 		"offline": false,
-		"breakdown": false
+		"breakdown": false,
+		"currency": "JPY",
+		"exchangeRate": 155.5
 	},
 	"commands": {
 		"daily": {

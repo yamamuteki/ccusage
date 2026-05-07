@@ -38,3 +38,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # nix
 .direnv
 !.envrc
+
+# pnpm local store (created when packageManager bootstraps a different pnpm version)
+.pnpm-store/
+
+# Claude Code local (personal) settings — shared settings live in .claude/settings.json
+.claude/settings.local.json

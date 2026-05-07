@@ -5,12 +5,14 @@ import {
 	createUsageReportTable,
 	formatTotalsRow,
 	formatUsageDataRow,
+	getUsageReportColumnCount,
 	pushBreakdownRows,
 } from '@ccusage/terminal/table';
 import { Result } from '@praha/byethrow';
 import { define } from 'gunshi';
 import { loadConfig, mergeConfigWithArgs } from '../_config-loader-tokens.ts';
 import { DEFAULT_LOCALE } from '../_consts.ts';
+import { convertedCostField, convertedJsonMeta, resolveConvertedCurrency } from '../_currency.ts';
 import { formatDateCompact } from '../_date-utils.ts';
 import { processWithJq } from '../_jq-processor.ts';
 import { sharedCommandConfig } from '../_shared-args.ts';
@@ -27,6 +29,12 @@ export const monthlyCommand = define({
 		// Load configuration and merge with CLI arguments
 		const config = loadConfig(ctx.values.config, ctx.values.debug);
 		const mergedOptions = mergeConfigWithArgs(ctx, config, ctx.values.debug);
+
+		const converted = resolveConvertedCurrency({
+			currency: mergedOptions.currency,
+			exchangeRate: mergedOptions.exchangeRate,
+			locale: mergedOptions.locale as string | undefined,
+		});
 
 		// --jq implies --json
 		const useJson = Boolean(mergedOptions.json) || mergedOptions.jq != null;
@@ -76,10 +84,15 @@ export const monthlyCommand = define({
 					cacheReadTokens: data.cacheReadTokens,
 					totalTokens: getTotalTokens(data),
 					totalCost: data.totalCost,
+					...convertedCostField(data.totalCost, converted),
 					modelsUsed: data.modelsUsed,
 					modelBreakdowns: data.modelBreakdowns,
 				})),
-				totals: createTotalsObject(totals),
+				totals: {
+					...createTotalsObject(totals),
+					...convertedCostField(totals.totalCost, converted),
+				},
+				...convertedJsonMeta(converted),
 			};
 
 			// Process with jq if specified
@@ -107,39 +120,50 @@ export const monthlyCommand = define({
 						mergedOptions.locale ?? DEFAULT_LOCALE,
 					),
 				forceCompact: ctx.values.compact,
+				converted,
 			};
 			const table = createUsageReportTable(tableConfig);
+			const columnCount = getUsageReportColumnCount(tableConfig);
 
 			// Add monthly data
 			for (const data of monthlyData) {
 				// Main row
-				const row = formatUsageDataRow(data.month, {
-					inputTokens: data.inputTokens,
-					outputTokens: data.outputTokens,
-					cacheCreationTokens: data.cacheCreationTokens,
-					cacheReadTokens: data.cacheReadTokens,
-					totalCost: data.totalCost,
-					modelsUsed: data.modelsUsed,
-				});
+				const row = formatUsageDataRow(
+					data.month,
+					{
+						inputTokens: data.inputTokens,
+						outputTokens: data.outputTokens,
+						cacheCreationTokens: data.cacheCreationTokens,
+						cacheReadTokens: data.cacheReadTokens,
+						totalCost: data.totalCost,
+						modelsUsed: data.modelsUsed,
+					},
+					undefined,
+					converted,
+				);
 				table.push(row);
 
 				// Add model breakdown rows if flag is set
 				if (mergedOptions.breakdown) {
-					pushBreakdownRows(table, data.modelBreakdowns);
+					pushBreakdownRows(table, data.modelBreakdowns, 1, 0, converted);
 				}
 			}
 
 			// Add empty row for visual separation before totals
-			addEmptySeparatorRow(table, 8);
+			addEmptySeparatorRow(table, columnCount);
 
 			// Add totals
-			const totalsRow = formatTotalsRow({
-				inputTokens: totals.inputTokens,
-				outputTokens: totals.outputTokens,
-				cacheCreationTokens: totals.cacheCreationTokens,
-				cacheReadTokens: totals.cacheReadTokens,
-				totalCost: totals.totalCost,
-			});
+			const totalsRow = formatTotalsRow(
+				{
+					inputTokens: totals.inputTokens,
+					outputTokens: totals.outputTokens,
+					cacheCreationTokens: totals.cacheCreationTokens,
+					cacheReadTokens: totals.cacheReadTokens,
+					totalCost: totals.totalCost,
+				},
+				false,
+				converted,
+			);
 			table.push(totalsRow);
 
 			log(table.toString());
